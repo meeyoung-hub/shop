@@ -4,13 +4,16 @@ import { test } from "node:test";
 import { runInNewContext } from "node:vm";
 import { filterProducts } from "./search.js";
 import { MIN_QTY, MAX_QTY, addItem, setQuantity, removeItem, summarize } from "./cart.js";
+import { saveCart, loadCart, STORAGE_KEY } from "./storage.js";
 
 const source = await readFile(new URL("./app.js", import.meta.url), "utf8");
 const importStatement = 'import { filterProducts } from "./search.js";';
 const cartImport = 'import { MIN_QTY, MAX_QTY, addItem, setQuantity, removeItem, summarize } from "./cart.js";';
+const storageImport = 'import { saveCart, loadCart } from "./storage.js";';
 assert.ok(source.includes(importStatement));
 assert.ok(source.includes(cartImport));
-const script = source.replace(importStatement, "").replace(cartImport, "");
+assert.ok(source.includes(storageImport));
+const script = source.replace(importStatement, "").replace(cartImport, "").replace(storageImport, "");
 
 class Element {
   constructor(tagName) {
@@ -48,7 +51,24 @@ class Element {
   }
 }
 
-async function render(fetch, onStart = () => {}) {
+function fakeStorage(initial = null) {
+  let value = initial;
+  const writes = [];
+  return {
+    writes,
+    getItem(key) {
+      assert.equal(key, STORAGE_KEY);
+      return value;
+    },
+    setItem(key, next) {
+      assert.equal(key, STORAGE_KEY);
+      writes.push(next);
+      value = next;
+    },
+  };
+}
+
+async function render(fetch, onStart = () => {}, localStorage = fakeStorage()) {
   const list = new Element("ul");
   const message = new Element("p");
   const search = new Element("input");
@@ -78,6 +98,9 @@ async function render(fetch, onStart = () => {}) {
     setQuantity,
     removeItem,
     summarize,
+    saveCart,
+    loadCart,
+    localStorage,
     RangeError,
     console: { error: (...args) => errors.push(args) },
   });
@@ -251,4 +274,65 @@ test("검색 결과가 없을 때 장바구니를 변경해도 검색 안내가 
   search.dispatch("input");
   cart.children[0].children[2].dispatch("click");
   assert.equal(message.textContent, "검색 결과가 없습니다. 검색 초기화를 눌러 전체 상품을 보세요.");
+});
+
+test("상품을 읽은 뒤 저장된 장바구니를 복원하고 제외된 항목을 안내한다", async () => {
+  const storage = fakeStorage(JSON.stringify([
+    { productId: "P01", quantity: 2 },
+    { productId: "P02", quantity: 1 },
+    { productId: "P01", quantity: 0 },
+  ]));
+  const { cart, summary, message } = await render(response([
+    { id: "P01", name: "머그컵", price: 12000 },
+    { id: "P02", name: "잘못된 상품", price: -1 },
+  ]), () => {}, storage);
+  assert.equal(cart.children.length, 1);
+  assert.equal(cart.children[0].children[1].children[0].value, "2");
+  assert.equal(summary.textContent, "소계 24,000원 · 배송비 3,000원 · 합계 27,000원");
+  assert.equal(message.textContent, "일부 항목이 올바르지 않아 제외했습니다.");
+  assert.equal(storage.writes.length, 0);
+});
+
+test("저장된 장바구니를 읽지 못하면 경고를 표시한다", async () => {
+  const { cart, message } = await render(
+    response([{ id: "P01", name: "머그컵", price: 12000 }]),
+    () => {},
+    fakeStorage("{")
+  );
+  assert.equal(cart.children.length, 0);
+  assert.equal(message.textContent, "저장된 장바구니를 읽지 못해 비웠습니다.");
+});
+
+test("장바구니 변경에 성공한 경우에만 저장한다", async () => {
+  const storage = fakeStorage();
+  const { list, cart } = await render(
+    response([{ id: "P01", name: "머그컵", price: 12000 }]),
+    () => {},
+    storage
+  );
+  list.children[0].children[1].children[3].dispatch("click");
+  assert.equal(storage.writes.at(-1), JSON.stringify([{ productId: "P01", quantity: 1 }]));
+  const quantity = cart.children[0].children[1].children[0];
+  quantity.value = "0";
+  quantity.dispatch("change");
+  assert.equal(storage.writes.length, 1);
+  cart.children[0].children[1].children[0].value = "2";
+  cart.children[0].children[1].children[0].dispatch("change");
+  assert.equal(storage.writes.at(-1), JSON.stringify([{ productId: "P01", quantity: 2 }]));
+  cart.children[0].children[2].dispatch("click");
+  assert.equal(storage.writes.at(-1), "[]");
+});
+
+test("저장에 실패하면 변경된 장바구니와 오류를 보여 준다", async () => {
+  const storage = fakeStorage();
+  storage.setItem = () => { throw new Error("storage unavailable"); };
+  const { list, cart, message, errors } = await render(
+    response([{ id: "P01", name: "머그컵", price: 12000 }]),
+    () => {},
+    storage
+  );
+  list.children[0].children[1].children[3].dispatch("click");
+  assert.equal(cart.children.length, 1);
+  assert.equal(message.textContent, "장바구니를 저장하지 못했습니다.");
+  assert.equal(errors.length, 1);
 });
