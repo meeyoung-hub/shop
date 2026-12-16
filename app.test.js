@@ -71,6 +71,7 @@ function fakeStorage(initial = null) {
 async function render(fetch, onStart = () => {}, localStorage = fakeStorage()) {
   const list = new Element("ul");
   const message = new Element("p");
+  const count = new Element("p");
   const search = new Element("input");
   const reset = new Element("button");
   const cart = new Element("ul");
@@ -80,7 +81,7 @@ async function render(fetch, onStart = () => {}, localStorage = fakeStorage()) {
   const document = {
     querySelector(selector) {
       return {
-        "#products": list, "#message": message, "#search": search, "#reset": reset,
+        "#products": list, "#message": message, "#count": count, "#search": search, "#reset": reset,
         "#cart": cart, "#summary": summary,
       }[selector];
     },

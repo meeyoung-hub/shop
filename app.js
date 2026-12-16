@@ -4,6 +4,7 @@ import { saveCart, loadCart } from "./storage.js";
 
 const productList = document.querySelector("#products");
 const message = document.querySelector("#message");
+const count = document.querySelector("#count");
 const searchInput = document.querySelector("#search");
 const resetButton = document.querySelector("#reset");
 const cartList = document.querySelector("#cart");
@@ -39,6 +40,7 @@ async function loadProducts() {
     );
     if (validProducts.length === 0) {
       message.textContent = "등록된 상품이 없습니다.";
+      count.textContent = "상품 0개";
       return;
     }
 
@@ -159,6 +161,7 @@ async function loadProducts() {
       });
 
       productList.replaceChildren(...cards);
+      count.textContent = `상품 ${productsToRender.length}개`;
       showSearchMessage(productsToRender);
     }
 
