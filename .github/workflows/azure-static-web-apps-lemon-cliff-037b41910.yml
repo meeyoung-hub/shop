@@ -30,8 +30,8 @@ jobs:
           # For more information regarding Static Web App workflow configurations, please visit: https://aka.ms/swaworkflowconfig
           app_location: "/" # App source code path
           api_location: "" # Api source code path - optional
-          output_location: "." # Built app content directory - optional
-          ###### End of Repository/Build Configurations ######
+          output_location: ""     # 빌드 결과 폴더 없음
+          skip_app_build: true    # 빌드 없이 파일 그대로 올리기
 
   close_pull_request_job:
     if: github.event_name == 'pull_request' && github.event.action == 'closed'
