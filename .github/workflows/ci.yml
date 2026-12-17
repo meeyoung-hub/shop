@@ -1,13 +1,35 @@
-name: test
+name: CI/CD
 
 on: [push, pull_request]
 
 jobs:
+  # 1단계 CI: 자동 테스트
   test:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v6
-      - uses: actions/setup-node@v6
+      - uses: actions/checkout@v6          # 저장소 코드 가져오기
+      - uses: actions/setup-node@v6        # Node.js 준비
         with:
           node-version: '22'
-      - run: npm test
+      - run: npm test                      # 하나라도 실패하면 여기서 멈춤
+
+  # 2단계 CD: 테스트를 통과하면 배포
+  deploy:
+    needs: test                            # test가 성공해야 실행
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'   # main에 push할 때만
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read                       # 코드 읽기
+      pages: write                         # Pages에 배포
+      id-token: write                      # 배포 요청 신원 확인
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}   # 배포 주소 표시
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v4   # 배포할 파일 묶기
+        with:
+          path: .                          # 저장소 맨 위 폴더
+      - id: deployment
+        uses: actions/deploy-pages@v4      # 실제 배포
