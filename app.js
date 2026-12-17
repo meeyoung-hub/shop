@@ -1,5 +1,5 @@
 import { filterProducts } from "./search.js";
-import { MIN_QTY, MAX_QTY, addItem, removeItem, summarize } from "./cart.js";
+import { MIN_QTY, MAX_QTY, addItem, setQuantity, removeItem, summarize } from "./cart.js";
 import { saveCart, loadCart } from "./storage.js";
 
 const productList = document.querySelector("#products");
@@ -60,10 +60,7 @@ async function loadProducts() {
         quantity.step = "1";
         quantity.value = String(item.quantity);
         quantity.addEventListener("change", () => {
-          update(() => {
-            item.quantity = parseInt(quantity.value, 10);
-            return state.cart;
-          });
+          update(() => setQuantity(state.cart, item.productId, Number(quantity.value)));
         });
         label.append(quantity);
 
